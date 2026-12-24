@@ -346,7 +346,10 @@ class AlbanianStemmer:
                *([""] if vowels or "KGH" in used else []),
                f"// R1 is the region after the first {m} letters: no ending is removed",
                f"// from them, so a stem keeps at least {m} letters.",
-               *(["// pr1 and pr2 mark the usual Snowball regions (called R1 and R2 in the",
+               *(["// pr2 marks the usual Snowball region R2: after the first non-vowel",
+                  "// following a vowel, and the same again from there. An ending marked",
+                  "// InR2 must also lie in it."] if regioned and "R1" not in used else
+                 ["// pr1 and pr2 mark the usual Snowball regions (called R1 and R2 in the",
                   "// rules file): pr1 after the first non-vowel following a vowel, pr2 the",
                   "// same again from pr1. An ending marked InR1 or InR2 must also lie in it."]
                  if regioned else []),
