@@ -28,9 +28,9 @@ reproducible.
 Python (3.11+):
 
 ```bash
-pip install git+https://github.com/edisnord/albanian-stemmer@1.2.1
+pip install git+https://github.com/edisnord/albanian-stemmer@1.3.0
 # or the wheel attached to the release:
-pip install https://github.com/edisnord/albanian-stemmer/releases/download/1.2.1/albanian_stemmer-1.2.1-py3-none-any.whl
+pip install https://github.com/edisnord/albanian-stemmer/releases/download/1.3.0/albanian_stemmer-1.3.0-py3-none-any.whl
 ```
 
 Postgres (14–18): each [release](https://github.com/edisnord/albanian-stemmer/releases)
@@ -112,7 +112,7 @@ from a grammar, then pruned and checked against data. In order:
    the lemmas (split by a hash of the lemma); the scores below are on the
    other half. Stems keep at least three letters.
 4. **Word lists only where endings cannot reach** (up to release 1.2.1; since
-   [left out](#irregular-verbs)). The irregular verbs of the
+   1.3.0 [left out](#irregular-verbs)). The irregular verbs of the
    grammar's groups 2 and 3 (*vij*, *erdhi*, *ardhur*), every form of their
    full conjugation tables, and the 17 nouns whose plural the dictionary
    writes in full (*dorë*/*duar*, *grua*/*gra*); both from fjalorthi.com.
@@ -154,8 +154,11 @@ from 1.2.0 on the rules are frozen: `albanian.json` is edited by hand, a change
 is checked with `evaluate` and the step 6 benchmarks, and `fit` is kept as an
 analysis tool ([How it is built](#how-it-is-built)). Release 1.2.1 is the first
 such edit ([below](#release-121-the--ka-ending)); the tables below are of 1.2.0.
-The irregular verbs and nouns were taken out after 1.2.1, so the current rules
-score as the rows "without exceptions".
+Release 1.3.0 takes out the irregular verbs and nouns and changes some endings
+([below](#release-130-irregular-forms-and-endings)). It scores 0.822 / 0.780 / 0.908 / 0.840 on the crawl
+lexicon, held-out (P types, R types, P tokens, R tokens), and 0.816 / 0.587 /
+0.917 / 0.354 on the web one, and merges 0.475 of the grammar's families. Its
+retrieval has not been measured; the row "without exceptions" is the nearest.
 
 ## Results
 
@@ -374,7 +377,7 @@ the index smaller. `albanian_stemmer/snowball/stop.txt` is the list in
 Snowball's format, each word in its standard spelling and, if that has ë
 or ç, also without them.
 
-**Since 1.2.1 both this table and the noun table below are left out.**
+**Since 1.3.0 both this table and the noun table below are left out.**
 Snowball's stemmers do not try to join irregular forms, and this package, the
 Postgres extension and the program submitted to Snowball are one and the same.
 Retrieval hardly changes (MRR@10 0.651 against 0.652 on the Gemma queries, 0.775
@@ -460,7 +463,11 @@ the -esë nouns (*kërkesë*, *kërkesa*) look like the feminine of the -ës and
 -as words (*bartëse*, *vendase*) and the genitive of the stressed -a nouns
 (*kalasë*), which need it; it cost 1.5 points of type recall on the sample.
 
-### Endings changed after 1.2.1
+### Release 1.3.0: irregular forms and endings
+
+The tables of irregular verbs and nouns are left out ([above](#irregular-verbs)),
+and some endings change. An index stemmed with an earlier release has to be
+rebuilt.
 
 The n of a word in -an is mostly its own: *Tiranë*, *osmani* and *kompani* lost
 it in some forms and kept it in others. So after a, -n, -në, -ni, -nin and -nit now
@@ -732,7 +739,7 @@ column means every occurrence was tagged. See `albanian_stemmer/lexicon.py`.
   uniparser-albanian. The verb table takes the corpus forms of its verbs from it.
 - **`data/grammar/irregular_verbs.json`**, **`irregular_nouns.json`**. The
   tables of [irregular forms](#irregular-verbs), not used by the rules since
-  1.2.1: each form and its stem, plus the forms left to the rules and why.
+  1.3.0: each form and its stem, plus the forms left to the rules and why.
 - **`data/grammar/ambiguous_nouns.json`.** *shtet*, the one noun no rule can
   stem (see [the letter before an ending](#the-letter-before-an-ending)).
 
