@@ -2,9 +2,8 @@
 
 ``albanian_stemmer/snowball/albanian.json`` is the source, edited by hand: the
 endings of each step, their letter conditions, the stem rewrites, the minimum
-stem and the stopwords. Its ``exceptions`` are not edited there: they are the
-tables in ``data/grammar`` (``irregular_verbs.json``, ``irregular_nouns.json``,
-``ambiguous_nouns.json``), merged in by this command, earlier files first::
+stem and the stopwords. Its ``exceptions`` are not edited there: they are
+``data/grammar/ambiguous_nouns.json``, merged in by this command::
 
     uv run --extra fit python -m albanian_stemmer.build --snowball /path/to/snowball
 
@@ -12,9 +11,14 @@ writes ``albanian.json`` with the tables, the Snowball program ``albanian.sbl``,
 its ``stop.txt``, the compiled Python ``albanian_stemmer.py`` and the Postgres
 extension's C. Without ``--snowball`` only the first three.
 
-A table's stems are the rules' stems, so after changing an ending, add
-``--tables`` to rebuild the verb table from the rules alone, then the noun
-table from the rules with the verb table (``tools/build_paradigm_verbs.py``,
+``albanian.sbl`` is also the program submitted to Snowball, copied there as
+``algorithms/albanian.sbl``.
+
+The tables of irregular verbs and nouns (``irregular_verbs.json``,
+``irregular_nouns.json``) are not part of the rules, as Snowball's stemmers leave
+irregular forms alone. They are kept for comparison: ``--exceptions`` merges any
+tables given, earlier files first, and ``--tables`` rebuilds these two, whose
+stems are the rules' stems (``tools/build_paradigm_verbs.py``,
 ``tools/build_irregular_nouns.py``; they need a checkout of the repository).
 ``ambiguous_nouns.json`` is hand-written.
 
@@ -43,8 +47,9 @@ logger = logging.getLogger("albanian_stemmer.build")
 
 ROOT = Path(__file__).resolve().parents[1]
 GRAMMAR = ROOT / "data" / "grammar"
-TABLES = (GRAMMAR / "irregular_verbs.json", GRAMMAR / "irregular_nouns.json",
-          GRAMMAR / "ambiguous_nouns.json")
+TABLES = (GRAMMAR / "ambiguous_nouns.json",)
+# Not in the rules; kept to compare with (see the README).
+IRREGULAR_TABLES = (GRAMMAR / "irregular_verbs.json", GRAMMAR / "irregular_nouns.json")
 
 
 def read_tables(paths) -> dict[str, str]:
@@ -98,7 +103,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--rules", default=str(SURFACE_RULES_PATH),
                     help="the rules, rewritten in place with the tables")
     ap.add_argument("--tables", action="store_true",
-                    help="first rebuild the verb and noun tables from the rules")
+                    help="first rebuild the irregular verb and noun tables from the rules")
     ap.add_argument("--exceptions", nargs="+", default=[str(p) for p in TABLES],
                     help="the exception tables, earlier files first")
     ap.add_argument("--lexicon", default=str(fit.LEXICON_PATH),
@@ -113,7 +118,7 @@ def main(argv: list[str] | None = None) -> int:
     rules_path = Path(args.rules)
     st = AlbanianStemmer.from_json(json.loads(rules_path.read_text(encoding="utf-8")))
     if args.tables:
-        rebuild_tables(st, Path(args.exceptions[0]), Path(args.exceptions[1]))
+        rebuild_tables(st, *IRREGULAR_TABLES)
     st = with_exceptions(st, read_tables(args.exceptions))
     logger.info("%d exceptions from %d tables", len(st.exceptions), len(args.exceptions))
     rules_path.write_text(json.dumps(st.to_json(), ensure_ascii=False, indent=1) + "\n")

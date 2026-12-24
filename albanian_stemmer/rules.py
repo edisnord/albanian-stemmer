@@ -45,6 +45,7 @@ REGIONS = ("R1", "R2")
 # non-vowel, after k/g/h. The letter itself may be one of the first
 # ``min_stem`` letters (mal-in), the ending may not.
 # (In the C case anything but a vowel, as Snowball's non-v.)
+PRECEDE_WORDS = {"V": "a vowel", "C": "a non-vowel", "KGH": "k, g or h"}
 PRECEDE = {"V": (VOWELS, True), "C": (VOWELS, False), "KGH": (frozenset("kgh"), True)}
 # Conditions on the letters before an ending (Snowball: ``test 'e'``,
 # ``not 'io'``), each keeping a frequent ending off stems that end like it:
@@ -52,6 +53,10 @@ PRECEDE = {"V": (VOWELS, True), "C": (VOWELS, False), "KGH": (frozenset("kgh"), 
 #     r of mënyra, kultura, natyra;
 # NI  not after i, NIO not after io: the verb endings -on…/-n… not on an -ion
 #     noun (aksion-i, aksion-e, not aksi-oni, aksio-ne);
+# NIOA not after io, and after a only if that leaves min_stem letters or the a is
+#     of ua: -n/-ne/-ni of thanë, mban and gruan, not the word's own n in
+#     Tiranë, osmani (nor, unavoidably, the ending of kalanë, përmban);
+# NA  not after a: -fsh/-fshin not on rrafsh, mëndafsh;
 # NE  not after e: -jta/-jti/-jte not on an adjective's jt (drejta, shpejti),
 #     -nte not on a noun's -ent (dokumente, studente);
 # NOTI not after o or ti: -ve not on the v of Kosovë, provë, nor on the
@@ -74,12 +79,20 @@ AFTER = {"E": (("e",), (), False), "NI": ((), ("i",), False), "NIO": ((), ("io",
          "NS": ((), ("s",), False), "U": (("u",), (), False), "NIZ": ((), ("iz",), False),
          "NEM": ((), ("iz", "bl", "st"), False), "VNJE": ((), ("je",), True),
          "OANIO": (("o", "a"), ("io",), False),
+         "NIOA": ((), ("io",), False), "NA": ((), ("a",), False),
          "SHM": ((), ("a", "e", "o", "u", "y"), False)}
+# The condition that also looks at how much is left: after a, only if min_stem
+# letters are left or the a is of ua.
+SHORT_A = "NIOA"
 # Their routine names in the Snowball program, and the comment each gets there.
 AFTER_SNOWBALL = {
     "E": ("AfterE", "-ra: gjëra, not mënyra"),
     "NI": ("NotAfterI", "-oj, -oni: punoni, not aksioni"),
     "NIO": ("NotAfterIO", "-n, -ne, -ni: punojnë, not aksione"),
+    "NIOA": ("NotAfterIOOrLongA", "-n, -ne, -ni: punojnë, not aksione; after a, only if that leaves\n"
+                                  "3 letters (thanë, mban) or the a is of ua (gruan), as longer\n"
+                                  "words mostly own the n: Tiranë, osmani"),
+    "NA": ("NotAfterA", "-fsh, -fshin: not rrafsh, mëndafshin"),
     "NE": ("NotAfterE", "-nte, -jta: punonte, mbajti, not dokumente, drejta"),
     "NOTI": ("NotAfterOTI", "-ve, not after o or ti: shtëpive, not Kosovë, sportive"),
     "NS": ("NotAfterS", "-hem: lahem, not rëndësishëm"),
@@ -110,6 +123,16 @@ def _letters(strings: tuple[str, ...]) -> str:
     """Snowball for "the letters before the cursor are one of *strings*"."""
     quoted = " ".join(f"'{x}'" for x in strings)
     return quoted if len(strings) == 1 else f"among ( {quoted} )"
+
+
+def _before(must: tuple[str, ...], mustnot: tuple[str, ...]) -> str:
+    """Snowball for "one of *must* precedes, and none of *mustnot*"."""
+    if must and mustnot and all(x.endswith(must) for x in mustnot):
+        # One among does both: its longest match decides.
+        yes, no = (" ".join(f"'{x}'" for x in xs) for xs in (must, mustnot))
+        return f" test among ( {yes} (true) {no} (false) )"
+    return ((f" test {_letters(must)}" if must else "")
+            + (f" not {_letters(mustnot)}" if mustnot else ""))
 
 
 def _past_vc(w: str, start: int) -> int:
@@ -196,6 +219,9 @@ class AlbanianStemmer:
         if cond in AFTER:  # the letters before the ending
             must, mustnot, vowel = AFTER[cond]
             stem = w[:start]
+            if (cond == SHORT_A and start > lim[""] and stem.endswith("a")
+                    and not stem.endswith("ua")):
+                return False
             return ((not must or stem.endswith(must)) and not stem.endswith(mustnot or ("\0",))
                     and (not vowel or stem[-1] in VOWELS))
         return start >= lim[cond]
@@ -299,7 +325,7 @@ class AlbanianStemmer:
                                      *steps, *(["stem_end"] if self.rewrites else [])], ")"),
                "",
                "externals ( stem )", "",
-               f"integers ( {' '.join(['p1', *(f's{k}' for k in need)])}"
+               f"integers ( {' '.join(['p1', *(f's{k}' for k in need if k > 1)])}"
                f"{''.join(f' p{r.lower()}' for r in REGIONS if r in used)} )", "",
                *([f"groupings ( {' '.join(['v'] * vowels + ['kgh'] * ('KGH' in used))} )", ""]
                  if vowels or "KGH" in used else []),
@@ -324,8 +350,9 @@ class AlbanianStemmer:
                   "// rules file): pr1 after the first non-vowel following a vowel, pr2 the",
                   "// same again from pr1. An ending marked InR1 or InR2 must also lie in it."]
                  if regioned else []),
-               *(["// An ending marked AfterV, AfterC or AfterKGH must follow a vowel, a",
-                  "// non-vowel, or k, g or h, itself outside the first letters."]
+               *([f"// An ending marked {' or '.join(f'After{p}' for p in PRECEDE if p in used)} "
+                  f"must follow {' or '.join(PRECEDE_WORDS[p] for p in PRECEDE if p in used)},",
+                  "// itself outside the first letters."]
                  if used & set(PRECEDE) else []),
                *(["// The other After... and NotAfter... routines test the letters before",
                   "// an ending: it must follow one of them (After), or none (NotAfter).",
@@ -335,7 +362,7 @@ class AlbanianStemmer:
                "define mark_regions as (",
                "    $p1 = limit",
                f"    do ( hop {m} setmark p1 )",
-               *(f"    $s{k} = limit  do ( hop {k} setmark s{k} )" for k in need),
+               *(f"    $s{k} = limit  do ( hop {k} setmark s{k} )" for k in need if k > 1),
                *([f"    {'  '.join(f'$p{r.lower()} = limit' for r in REGIONS if r in used)}",
                   "    do ( gopast v gopast non-v" + (" setmark pr1" if "R1" in used else "")
                   + ("" if "R2" in used else " )"),
@@ -344,18 +371,20 @@ class AlbanianStemmer:
                ")", "",
                "backwardmode (", "",
                "    define R1 as $p1 <= cursor",
-               *(f"    define S{k} as $s{k} <= cursor  // {k} letter{'s' * (k > 1)} precede"
-                 f"{'s' * (k == 1)}" for k in need),
+               *("    define S1 as not atlimit    // at least 1 letter precedes" if k == 1 else
+                 f"    define S{k} as $s{k} <= cursor  // at least {k} letters precede"
+                 for k in need),
                *(f"    define In{r} as ( R1 $p{r.lower()} <= cursor )"
                  for r in REGIONS if r in used),
                *(f"    define After{p} as ( R1 test {g} )" for p, g in
                  (("V", "v"), ("C", "non-v"), ("KGH", "kgh")) if p in used),
                *(line for a, (must, mustnot, vowel) in AFTER.items() if a in used for line in (
-                 f"    // {AFTER_SNOWBALL[a][1]}",
+                 *(f"    // {text}" for text in AFTER_SNOWBALL[a][1].splitlines()),
                  f"    define {cname[a]} as ( "
                  + (cond.get(rw_after[a], "") if a in rw_after else "R1")
-                 + (" test v" if vowel else "") + (f" test {_letters(must)}" if must else "")
-                 + (f" not {_letters(mustnot)}" if mustnot else "") + " )"))]
+                 + (" test v" if vowel else "") + _before(must, mustnot)
+                 + ("\n        not ( $p1 < cursor among ( 'a' (true) 'ua' (false) ) )" if a == SHORT_A else "")
+                 + " )"))]
         notes = notes or {}
         order = {c: i for i, c in enumerate(dict.fromkeys(notes.values()))}
         for i, (name, ends) in enumerate(zip(steps, self.steps)):
@@ -364,14 +393,23 @@ class AlbanianStemmer:
                 groups.setdefault(notes.get(f"{name}:{e}", notes.get(e, "")), []).append(e)
             free = any(self.condition(i, e) in PRECEDE or self.condition(i, e) in AFTER
                        for e in ends)
+            # As for the rewrites below: with no ending inside another, a region
+            # check goes in the action. (Under setlimit it only compares cursors.)
+            in_action = not free and not any(x != y and x.endswith(y) for x in ends for y in ends)
+            shared = False  # whether endings are left that share the final (delete)
             out += ["", f"    // The longest ending of {name} in R1, if any, is removed.",
                     f"    define {name} as (",
                     "        [substring] among (" if free else
                     "        setlimit tomark p1 for ([substring]) among ("]
-            for comment, group in sorted(groups.items(),
-                                         key=lambda kv: order.get(kv[0], len(order))):
-                if comment:
-                    out.append(f"            // {comment}")
+            own = {k for k, g in groups.items() if in_action and any(self.condition(i, e) for e in g)}
+            for comment, group in sorted(groups.items(), key=lambda kv: (
+                    kv[0] not in own, order.get(kv[0], len(order)))):
+                out += [f"            // {line}" for line in comment.splitlines()]
+                if in_action and any(self.condition(i, e) for e in group):
+                    out += [f"            '{e}' ({c and cname[c] + ' '}delete)"
+                            for e in group for c in [self.condition(i, e)]]
+                    continue
+                shared = True
                 line = "           "
                 for e in group:
                     r = self.condition(i, e)
@@ -381,14 +419,22 @@ class AlbanianStemmer:
                         line = "           "
                     line += item
                 out.append(line)
-            out += ["                (delete)", "        )", "    )"]
+            out += [*["                (delete)"] * shared, "        )", "    )"]
         if self.rewrites:
-            out += ["", "    // The stem's end, by the longest alternation that leaves it long enough.",
+            # A check is cheapest in the action. As the string's own routine it lets
+            # a shorter string match instead, which only matters if there is one.
+            ends = [r[0] for r in self.rewrites]
+            nested = any(x != y and x.endswith(y) for x in ends for y in ends)
+            out += ["", *(["    // The stem's end, by the longest alternation that leaves it long enough."]
+                          if nested else
+                          ["    // The stem's end is rewritten, if that leaves it long enough. No string",
+                           "    // here ends in another, so the checks are in the actions."]),
                     "    define stem_end as (", "        [substring] among ("]
             for x, y, *rc in self._rewrites[::-1]:  # type: ignore[attr-defined]
                 c = cname[rc[0]] if rc else cond.get(m - len(y), "")
                 act = f"<- '{y}'" if y else "delete"
-                out.append(f"            '{x}' {c} ({act})".replace("  (", " ("))
+                out.append(f"            '{x}' {c} ({act})".replace("  (", " (") if nested else
+                           f"            '{x}' ({c} {act})".replace("( ", "("))
             out += ["        )", "    )"]
         body = ["do mark_regions", "backwards (", *(f"    do {s}" for s in steps),
                 *(["    do stem_end"] if self.rewrites else []), ")"]
@@ -403,6 +449,11 @@ class AlbanianStemmer:
         is replaced by its stem, and no rule runs (as in Porter2's exception1)."""
         if not self.exceptions:
             return []
+        if all(form == st for form, st in self.exceptions):
+            words = tuple(form for form, _ in self.exceptions)
+            return ["// Left whole: the endings would cut the bare word shorter than its other",
+                    "// forms (shtet would lose -et, but shteti and shtetet become shtet).",
+                    f"define exception as ( {_letters(words)} atlimit )", ""]
         by_stem: dict[str, list[str]] = {}
         for form, st in self.exceptions:
             by_stem.setdefault(st, []).append(form)

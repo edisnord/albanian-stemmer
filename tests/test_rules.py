@@ -71,14 +71,11 @@ def test_exceptions_come_first_and_fold():
         AlbanianStemmer((("i",),), 3, exceptions=(("qenë", "je"),))
 
 
-def test_committed_rules_merge_irregular_verbs():
+def test_committed_rules_leave_irregular_forms_alone():
+    # As Snowball's stemmers do: no table joins forms that share no stem.
     st = default_stemmer()
-    for family in ("them thotë thënë thoshte", "mbaj mbajti mbajtur", "jap jep dha dhënë",
-                   "marr merr marrë merret", "vij vjen erdhi ardhur"):
-        assert len({st.stem(w) for w in family.split()}) == 1, family
-    # homographs stay with the rules: tha "dried", parë "first", ditë "day"
-    assert st.stem("tha") != st.stem("thotë")
-    assert st.stem("parë") != st.stem("pashë") and st.stem("ditë") != st.stem("dinte")
+    for a, b in (("vij", "erdhi"), ("them", "thënë"), ("dorë", "duar"), ("grua", "gra")):
+        assert st.stem(a) != st.stem(b)
 
 
 def test_regions_follow_snowball():
@@ -157,3 +154,27 @@ def test_letters_before_conditions():
 def test_snowball_declares_regions_only_when_used():
     assert "InR2" in REGIONAL.to_snowball() and "gopast v gopast non-v" in REGIONAL.to_snowball()
     assert "InR" not in TOY.to_snowball() and "groupings" not in TOY.to_snowball()
+
+
+def test_snowball_checks_rewrites_in_the_actions_unless_one_ends_in_another():
+    flat = AlbanianStemmer((("i",),), 3, rewrites=(("k", "q"), ("itet", "it"), ("j", "")))
+    sb = flat.to_snowball()
+    assert "'k' (S2 <- 'q')" in sb and "'itet' (S1 <- 'it')" in sb and "'j' (R1 delete)" in sb
+    assert "define S1 as not atlimit" in sb and "s1" not in sb
+    # -j can match where -uj's check fails, so the checks stay on the strings.
+    nested = AlbanianStemmer((("i",),), 3, rewrites=(("uj", "u"), ("j", "")))
+    assert "'uj' S2 (<- 'u')" in nested.to_snowball()
+
+
+def test_snowball_tests_letters_before_in_one_among():
+    st = AlbanianStemmer((("nim",),), 3, conditions=((("nim", "OANIO"),),))
+    assert ("define AfterOANotIO as ( R1 test among ( 'o' 'a' (true) 'io' (false) ) )"
+            in st.to_snowball())
+
+
+def test_snowball_checks_a_region_in_the_action_unless_endings_nest():
+    st = AlbanianStemmer((("i",), ("im", "e")), 3, conditions=((), (("im", "R2"),)))
+    sb = st.to_snowball().split("define step2")[1].split("define")[0]
+    assert "'im' (InR2 delete)" in sb and "'e' (delete)" in sb
+    nested = AlbanianStemmer((("em", "m"),), 3, conditions=((("em", "R2"),),))
+    assert "'em' InR2" in nested.to_snowball()

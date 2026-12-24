@@ -2,8 +2,7 @@
  * Albanian text search dictionary, after Postgres's own dict_snowball: a
  * token is lowercased, dropped if it is a stopword, and otherwise stemmed by
  * the Snowball stemmer generated from albanian.sbl (stem_UTF_8_albanian.c),
- * which folds ë/ç, looks irregular forms up in its exception table and strips
- * the endings. The stems match albanian_stemmer.stem() in Python.
+ * which folds ë/ç and strips the endings. The stems match albanian_stemmer.stem() in Python.
  *
  * Options: StopWords = false keeps the stopwords (as their stems).
  */
