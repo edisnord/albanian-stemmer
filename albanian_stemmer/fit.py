@@ -268,9 +268,9 @@ HAND_STEP1 = tuple(sorted(set(
     _W("i u it in ut un a ja je s se ne n t te et ve sh esh rit rin ri")  # nouns, adjectives
     + _W("j jme jne ni in nim nit nin te ja je ur re ne sha sh shim shit shin "
          "em esh et emi eni en esha eshe ej eshim eshit eshin "
-         "fsha fsh fte fshim fshit fshin kam ke ka kemi keni kan kane u am at an va ve")  # verbs
+         "fsha fsh fte fshim fshin kam ke ka kemi keni kan kane u am at an va ve")  # verbs
     + _W("oj on ojme oni ojne ova ove oi uam uat uan oja oje onte onim onit onin uar "
-         "ofsha ofsh ofte ofshim ofshit ofshin uakam uake uaka uakemi uakeni uakan "
+         "ofsha ofsh ofte ofshim ofshi ofshin uakam uake uaka uakemi uakeni uakan "
          "ohem ohesh ohet ohemi oheni ohen ohesha oheshe ohej oheshim oheshit oheshin ohu ou"))))
 HAND_STEP2 = tuple(_W("e a ra er enj inj nj j"))
 HAND_REWRITES = (("e", ""),)
@@ -438,38 +438,62 @@ SURFACE_STEP1: tuple[tuple[str, tuple[str, ...]], ...] = (
               "ohen esha eshe ej eshim eshit eshin hesha heshe hej heshim heshit heshin "
               "ohesha oheshe ohej oheshim oheshit oheshin ohu hu"))),
     ("optative (punofsha, punoftë)",
-     tuple(_W("fsha fsh fte fshim fshit fshin ofsha ofsh ofte ofshim ofshit ofshin"))),
-    ("admirative (punuakam, punuaka)",
+     tuple(_W("fsha fsh fte fshim fshin ofsha ofsh ofte ofshim ofshi ofshin"))),
+    ("admirative (punuakam, punuaka); not a bare -ka, which is the\n"
+     "root's k + -a of banka, maska, marka (hapka keeps its k)",
      tuple(_W("kam ke ka kemi keni kan kane uakam uake uaka uakemi uakeni uakan uakane"))),
 )
 SURFACE_STEP2: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("plural and stem vowels (male, mollë; ullinj)", tuple(_W("e a enj inj nj"))),
 )
+# The comments of step 2, whose endings step 1 has too (snowball_notes).
+STEP2_NOTES = {
+    "a": "a stem's own -a, left at the end once step1 has removed the\n"
+         "ending after it (babain → baba → bab, vëllait → vella → vell);\n"
+         "the article -a of molla is already removed by step1",
+    "e": "plural -e (male → mal) and stem vowel -ë, by now folded to e\n"
+         "(mollë → molle → moll)",
+    "enj": "plurals in -enj and -inj (lumenj → lum, ullinj → ull)",
+    "inj": "plurals in -enj and -inj (lumenj → lum, ullinj → ull)",
+}
 SNOWBALL_HEADER = """\
-Albanian stemmer, generated from the rules in albanian_stemmer/snowball/albanian.json
-(github.com/edisnord/albanian-stemmer). Do not edit; change the rules and rebuild.
+Albanian stemmer.
 
-A light, inflectional stemmer for keyword search. Like Romanian, Albanian
-suffixes its definite article and fuses it with the case ending (mollë, molla,
-mollës, mollën, mollët, mollëve), so, as in the Romanian Snowball stemmer, the
-article and case endings go first (step1, which also holds the verb endings:
-punoj, punonte, punohet, punuar), then plural and stem vowels (step2), then the
-stem's end is normalized (stem_end: sëmundj → sëmund, libër → libr). The
-endings are the grammar's, pruned against the corpus: two words sharing a
-lemma should share a stem, two that do not should not. Derived words mostly keep
-their own stems (punëtor), except that an -oj verb meets the noun it is made
-from (kontrolloj, kontroll), and a third step joins nouns of action in -im to
-their verb (përdorimi, përdor). Stems can be shorter than any word (moll, semund).
+A light, inflectional stemmer for keyword search, written for Snowball by
+edisnord (https://github.com/edisnord/albanian-stemmer), where the
+endings were pruned against Albanian corpus lexicons and the result was
+checked on retrieval benchmarks and a hand-labelled sample. That repository
+generates this file from its rules (albanian.json) and documents the
+choices made; the comments below say why each part is there.
+
+Like Romanian, Albanian suffixes its definite article and fuses it with the
+case ending (mollë, molla, mollës, mollën, mollët, mollëve), so, as in the
+Romanian stemmer, the article and case endings go first (step1, which also
+holds the verb endings: punoj, punonte, punohet, punuar), then plural and
+stem vowels (step2), then the stem's end is normalized (stem_end: sëmundj →
+sëmund, libër → libr). Derived words mostly keep their own stems (punëtor),
+except that an -oj verb meets the noun it is made from (kontrolloj,
+kontroll), and a third step joins nouns of action in -im to their verb
+(përdorimi, përdor). Stems can be shorter than any word (moll, semund).
 Some endings also need certain letters before them (as in the Finnish and
 Turkish stemmers), where a word's own letters look like the ending: -t only
 after a vowel (mollët, but rast keeps its t), -nte not after e (punonte, but
-dokumente), -së not after je (shtëpisë, but pjesë). An exception table,
-looked up first, joins the forms of the irregular verbs (vij, erdhi, ardhur;
-jam, është, qenë) and of the nouns with an irregular plural (dorë, duar; grua,
-gra).
+dokumente), -së not after je (shtëpisë, but pjesë).{irregular}
 
-Input must be lowercase; ë and ç are folded first, so text typed without them
-stems the same."""
+ë and ç are folded first, so text typed without them, as much Albanian
+text on the web is, stems the same."""
+WITH_TABLES = """ An exception table,
+looked up first, joins the forms of the irregular verbs (vij, erdhi, ardhur;
+jam, është, qenë) and of the nouns with an irregular plural (dorë, duar;
+grua, gra)."""
+WITHOUT_TABLES = """ Irregular forms
+(vij, erdhi; dorë, duar) are not joined."""
+
+
+def snowball_header(st: AlbanianStemmer) -> str:
+    """The Snowball program's opening comment, true of *st*'s exceptions."""
+    joined = any(form != stem for form, stem in st.exceptions)
+    return SNOWBALL_HEADER.format(irregular=WITH_TABLES if joined else WITHOUT_TABLES)
 
 
 def prune(c: Corpus, book: Book | None, min_p_type: float, min_p_tok: float,
@@ -763,6 +787,8 @@ def snowball_notes(st: AlbanianStemmer) -> dict[str, str]:
         notes.setdefault(e, PAST_JT_NOTE)
     for e, _ in ALTERNATION_ENDINGS:
         notes.setdefault(e, ALTERNATION_NOTE)
+    for e, comment in STEP2_NOTES.items():
+        notes[f"step2:{e}"] = comment
     if len(st.steps) > 2:  # --derivational: per step, "step3:im"
         for e, _ in DERIVATIONAL_STEP:
             notes[f"step{len(st.steps)}:{e}"] = DERIVATIONAL_NOTE
@@ -813,7 +839,7 @@ def write_snowball(st: AlbanianStemmer, sbl: Path, compiler: str | None,
     (``stem_UTF_8_albanian.c``/``.h`` and ``albanian_stopwords.h``)."""
     import subprocess
 
-    sbl.write_text(st.to_snowball(SNOWBALL_HEADER, snowball_notes(st)))
+    sbl.write_text(st.to_snowball(snowball_header(st), snowball_notes(st)))
     logger.info("wrote %s", sbl)
     if not compiler:
         return

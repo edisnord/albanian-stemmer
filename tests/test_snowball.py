@@ -16,8 +16,15 @@ RULES = AlbanianStemmer.from_json(json.loads(SURFACE_RULES_PATH.read_text()))
 
 
 def test_committed_snowball_matches_committed_rules():
-    assert SNOWBALL_PATH.read_text() == RULES.to_snowball(fit.SNOWBALL_HEADER,
+    assert SNOWBALL_PATH.read_text() == RULES.to_snowball(fit.snowball_header(RULES),
                                                           fit.snowball_notes(RULES))
+
+
+def test_program_has_no_irregular_forms():
+    # Snowball's stemmers leave them alone; only shtet, which no rule can stem, is listed.
+    assert dict(RULES.exceptions) == {"shtet": "shtet"}
+    sb = SNOWBALL_PATH.read_text()
+    assert "define exception as ( 'shtet' atlimit )" in sb and "exception table" not in sb
 
 
 def test_committed_exceptions_are_the_tables():
@@ -30,7 +37,8 @@ def _probe_words() -> list[str]:
     """Every ending and rewrite on stems of 1–5 letters, so each among entry
     and each length condition is hit on both sides."""
     ends = {e for step in RULES.steps for e in step} | {r[0] for r in RULES.rewrites}
-    stems = ["", "p", "pu", "pun", "punu", "punoj", "mollë", "sëmundj", "çel", "ujë"]
+    stems = ["", "p", "pu", "pun", "punu", "punoj", "mollë", "sëmundj", "çel", "ujë",
+             "tha", "tira", "grua", "pua", "aio", "aksio", "rra"]
     words = {s + e for s, e in itertools.product(stems, sorted(ends))}
     words |= {s + a + b for s in stems[3:6] for a, b in itertools.product(sorted(ends), repeat=2)}
     words |= {k for k, _ in RULES.exceptions}  # every exception, and near misses of some
@@ -52,12 +60,16 @@ def test_compiled_snowball_matches_the_rules():
     "punoj punon punojmë punuar punonte punohet punova punoi",
     "fermer fermeri fermerit fermerët fermerëve",
     "kontroll kontrolli kontrollit kontrolloj kontrollohet",
-    # irregular verbs, through the exception table
-    "them thotë thënë thoshte thuhet",
+    # the optative, and nouns in -fsh
+    "punoj punofsha punofsh punoftë punofshim punofshi punofshin",
+    "rrafsh rrafshi rrafshit rrafshin", "mëndafsh mëndafshi mëndafshit",
+    # -n and -në after a: the word's own n in long words, the ending in short ones and in -ua
+    "Tiranë Tirana Tiranës Tiranën", "osman osmani osmanit osmanë osmane",
+    "kompani kompania kompanisë kompanitë",
+    "tha thanë", "dha dhanë", "mbaj mban mbani mbajnë", "ndaj ndan", "grua gruan",
+    "përshkruaj përshkruani përshkruajnë",
+    # the vowel + j verbs' aorist
     "mbaj mban mbajti mbajtur mbahet",
-    "marr merr marrë merret merren",
-    "bëj bën bërë bëhet bëjnë",
-    "vij vjen erdhi ardhur erdhën",
     # nouns whose own letters look like an ending, kept by letter conditions
     "problem problemi problemin problemit problemet",
     "sistem sistemi sistemin sistemet",
@@ -68,11 +80,6 @@ def test_compiled_snowball_matches_the_rules():
     "aktivitet aktiviteti aktivitetin aktivitetet",
     "artikull artikulli artikuj artikujt",
     "organizëm organizmi organizmat",
-    # irregular plurals, through the noun table
-    "dorë dora dorën duar duart duarve",
-    "grua gruaja gra grave",
-    "derë dera dyer dyert",
-    "djalë djali djem djemtë",
     # shtet: no rule tells it from shtoj, so its bare form is listed
     "shtet shteti shtetin shtetit shtetet shteteve",
     # nouns of action in -im meet their verb (step3)

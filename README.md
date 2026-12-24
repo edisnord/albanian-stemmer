@@ -80,9 +80,8 @@ and publishes a release when the version in `pyproject.toml` has no tag yet.
 - **It is light by design.** It strips inflection and conflates
   derivations only twice, on purpose: an -oj verb with its noun (*kontrolloj*,
   *kontroll*) and a noun of action in -im with its verb (*përdorim*, *përdor*). Besides
-  the stopwords, its only word lists are the forms no ending can reach: those
-  of 48 irregular verbs and 17 nouns with an irregular plural, and *shtet*
-  (below). There is no list of words merely to raise a score.
+  the stopwords, the only word it lists is *shtet* (below). Irregular forms
+  (*vij*, *erdhi*; *dorë*, *duar*) are not joined ([below](#irregular-verbs)).
 
 ## Methodology
 
@@ -112,7 +111,8 @@ from a grammar, then pruned and checked against data. In order:
    and keep ≥ 90% of the book's derivation pairs apart. The fit sees half of
    the lemmas (split by a hash of the lemma); the scores below are on the
    other half. Stems keep at least three letters.
-4. **Word lists only where endings cannot reach.** The irregular verbs of the
+4. **Word lists only where endings cannot reach** (up to release 1.2.1; since
+   [left out](#irregular-verbs)). The irregular verbs of the
    grammar's groups 2 and 3 (*vij*, *erdhi*, *ardhur*), every form of their
    full conjugation tables, and the 17 nouns whose plural the dictionary
    writes in full (*dorë*/*duar*, *grua*/*gra*); both from fjalorthi.com.
@@ -154,6 +154,8 @@ from 1.2.0 on the rules are frozen: `albanian.json` is edited by hand, a change
 is checked with `evaluate` and the step 6 benchmarks, and `fit` is kept as an
 analysis tool ([How it is built](#how-it-is-built)). Release 1.2.1 is the first
 such edit ([below](#release-121-the--ka-ending)); the tables below are of 1.2.0.
+The irregular verbs and nouns were taken out after 1.2.1, so the current rules
+score as the rows "without exceptions".
 
 ## Results
 
@@ -340,9 +342,9 @@ form is the one entry of `data/grammar/ambiguous_nouns.json`.
 
 Suffix rules cannot merge *vij*, *erdhi* and *ardhur*, or *them*, *thotë*
 and *thënë*: the forms share no stem. These verbs are frequent, so on general web
-text they carry most of the frequency-weighted pairs a stemmer misses. The
-rules therefore look a word up in an exception table first, as the English
-Porter2 stemmer does. The verbs are the irregular ones of the Academy
+text they carry most of the frequency-weighted pairs a stemmer misses. Up to
+release 1.2.1 the rules therefore looked a word up in an exception table first, as
+the English Porter2 stemmer does. The verbs are the irregular ones of the Academy
 grammar's groups 2 and 3 (*jam, kam, them, jap, bie, dua, ha, vij, shoh, dal,
 flas, marr, vdes, bëj, hedh, heq, sjell, nxjerr, shes, ngre, shkoj, …*: 48),
 and their forms are every form of their conjugation tables on fjalorthi.com
@@ -371,6 +373,15 @@ sealed set): their low IDF already discounts them, so the list mainly makes
 the index smaller. `albanian_stemmer/snowball/stop.txt` is the list in
 Snowball's format, each word in its standard spelling and, if that has ë
 or ç, also without them.
+
+**Since 1.2.1 both this table and the noun table below are left out.**
+Snowball's stemmers do not try to join irregular forms, and this package, the
+Postgres extension and the program submitted to Snowball are one and the same.
+Retrieval hardly changes (MRR@10 0.651 against 0.652 on the Gemma queries, 0.775
+against 0.780 on the sealed set, both measured on 1.2.0), but token recall
+falls, to 0.388 on the web lexicon and from 0.681 to 0.418 on the human-labelled
+sample. The tables stay in `data/grammar` for comparison; to build with them,
+pass all three to `build --exceptions`.
 
 ### Irregular plurals
 
@@ -410,7 +421,7 @@ Step 1 holds the -oj verbs' participle *punuar*, but not its declined forms:
 *organizuara* lost only -ra and -a and kept a stem, `organizu`, apart from
 *organizoj* and *organizuar* (`organiz`); likewise the non-active aorist *u
 punua* and Gheg *punue*. The misses in the human-labelled sample pointed to
-it: -uara, -uarat, -uarave, -uare, -uaresh, -uari, -uarin, -uarit, -uarve,
+it: -uara, -uarat, -uarave, -uare, -uari, -uarin, -uarit, -uarve,
 -ua, -ue and -uem are added to step 1 after the fit (`fit --participles`),
 taken off whole. Offered to the fit as candidates they are all kept too, but
 the greedy search then takes a different path elsewhere and loses type
@@ -432,7 +443,7 @@ but 1.2.0 took -ka (the admirative, *hapka* "he opens, it turns out") off the
 nouns whose root ends in k: *banka* → `ban`, while *bankë*, *bankën*, *bankës*
 → `banq`; likewise *maska*, *marka*, *darka*, *varka*, *Danimarka*. In the web
 lexicon such nouns carry 40 times the tokens of any verb form, and the frequent
-irregular admiratives (*qenka*, *paska*, *ardhka*, *dashka*) are in the exception
+irregular admiratives (*qenka*, *paska*, *ardhka*, *dashka*) were in the exception
 table, so 1.2.1 drops -ka; only the 3rd singular admirative of regular
 consonant-stem verbs (*hapka*) loses its verb (-kam, -kan, -kemi, -keni stay).
 
@@ -448,6 +459,30 @@ Restricting -së to fewer letters was tried too and rejected: with ë folded,
 the -esë nouns (*kërkesë*, *kërkesa*) look like the feminine of the -ës and
 -as words (*bartëse*, *vendase*) and the genitive of the stressed -a nouns
 (*kalasë*), which need it; it cost 1.5 points of type recall on the sample.
+
+### Endings changed after 1.2.1
+
+The n of a word in -an is mostly its own: *Tiranë*, *osmani* and *kompani* lost
+it in some forms and kept it in others. So after a, -n, -në, -ni, -nin and -nit now
+come off only if three letters are left (*thanë*, *mban*) or the a is of ua
+(*gruan*, *përshkruani*), and -an, which is no ending of its own, is gone. The price
+is the accusative of the nouns in stressed -a (*kalanë* apart from *kala*) and
+the longer -aj verbs (*përmban* apart from *përmbaj*): ë is folded and stress is
+not written, so the letters cannot tell *kala-në* from *Tiran-ë*. Likewise -fsh and
+-fshin stay after a (*rrafsh*, *mëndafsh*). On the web lexicon, held-out, type
+precision goes from 0.811 to 0.816 and token precision from 0.913 to 0.917, with
+recall unchanged; the grammar book's families merged go from 0.478 to 0.475.
+Retrieval has not been measured.
+
+-uakanë and -uaresh are taken out of step 1: this changes no stem in either
+lexicon or in Snowball's test vocabulary, and uniparser recognised none of the
+forms tried (*punuakanë*, *punuaresh*). Every ending left is reached by a word of that
+vocabulary.
+
+The optative's second person plural is -fshi (*shkofshi*, *qofshi*), not the
+-fshit the rules had, so -ofshi replaces -ofshit. -fshit goes too: it cut the
+nouns *mëndafshit* and *rrafshit*. -fshi alone is not an ending here, as it
+would cut *përfshi*.
 
 ### A human-labelled sample
 
@@ -520,20 +555,23 @@ ambiguous_nouns.json (by hand) ──▶ build
 
 `albanian.json` holds the endings of each step, their letter conditions, the
 stem rewrites, the minimum stem and the stopwords; edit it by hand. Its
-`exceptions` come from the tables in `data/grammar`, so they are not edited
+`exceptions` come from `data/grammar/ambiguous_nouns.json`, so they are not edited
 there. To rebuild everything from it:
 
 ```bash
-python -m albanian_stemmer.build --tables --snowball /path/to/snowball
+python -m albanian_stemmer.build --snowball /path/to/snowball
 pytest
 ```
 
-`--tables` first rebuilds the verb table from the rules alone, then the noun
-table from the rules with the verb table, since a table's stems are the rules'
-stems; it needs the `fit` extra and a few minutes. Without it the tables are
-merged as they are. Without `--snowball` only `albanian.json`, `albanian.sbl`
+`albanian_stemmer/snowball/albanian.sbl` is also the program submitted to
+Snowball: copy it to `algorithms/albanian.sbl` there.
+
+`--tables` also rebuilds the unused [irregular tables](#irregular-verbs): the verb
+table from the rules alone, then the noun table from the rules with the verb
+table, since a table's stems are the rules' stems; it needs the `fit` extra and a
+few minutes. Without `--snowball` only `albanian.json`, `albanian.sbl`
 and `stop.txt` are written. On the committed rules the build reproduces every
-generated file, the tables included, byte for byte.
+generated file byte for byte.
 
 To try a change before adopting it, score a copy:
 
@@ -642,7 +680,7 @@ Notes for large corpora:
 
 To adopt what a refit suggests, carry the change over to `albanian.json` by
 hand, check it on the benchmarks, and rebuild with `python -m
-albanian_stemmer.build --tables --snowball /path/to/snowball` (the compiler
+albanian_stemmer.build --snowball /path/to/snowball` (the compiler
 from github.com/snowballstem/snowball), then run `pytest`. `test_snowball.py` checks that the program, its compiled Python and
 the rules agree on more than 5,000 probe words.
 
@@ -691,9 +729,8 @@ column means every occurrence was tagged. See `albanian_stemmer/lexicon.py`.
   parregullta në gjuhën shqipe*, Studime Filologjike 1-2/2018, judged by
   uniparser-albanian. The verb table takes the corpus forms of its verbs from it.
 - **`data/grammar/irregular_verbs.json`**, **`irregular_nouns.json`**. The
-  exception tables: each form and its stem, plus the forms left to the rules
-  and why. Rebuild them when the endings change: their stems are the rules'
-  stems.
+  tables of [irregular forms](#irregular-verbs), not used by the rules since
+  1.2.1: each form and its stem, plus the forms left to the rules and why.
 - **`data/grammar/ambiguous_nouns.json`.** *shtet*, the one noun no rule can
   stem (see [the letter before an ending](#the-letter-before-an-ending)).
 
