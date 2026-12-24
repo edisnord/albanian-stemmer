@@ -564,7 +564,9 @@ pytest
 ```
 
 `albanian_stemmer/snowball/albanian.sbl` is also the program submitted to
-Snowball: copy it to `algorithms/albanian.sbl` there.
+Snowball: copy it to `algorithms/albanian.sbl` there. Once it is merged, Snowball's
+file is the master copy: it is edited there directly, and changes to it are
+carried over to `albanian.json` here, never the other way round by a rebuild.
 
 `--tables` also rebuilds the unused [irregular tables](#irregular-verbs): the verb
 table from the rules alone, then the noun table from the rules with the verb

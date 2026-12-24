@@ -463,8 +463,8 @@ A light, inflectional stemmer for keyword search, written for Snowball by
 edisnord (https://github.com/edisnord/albanian-stemmer), where the
 endings were pruned against Albanian corpus lexicons and the result was
 checked on retrieval benchmarks and a hand-labelled sample. That repository
-generates this file from its rules (albanian.json) and documents the
-choices made; the comments below say why each part is there.
+keeps the data and measurements behind the choices made; the comments below
+say why each part is there.
 
 Like Romanian, Albanian suffixes its definite article and fuses it with the
 case ending (mollë, molla, mollës, mollën, mollët, mollëve), so, as in the
